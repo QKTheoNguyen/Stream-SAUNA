@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starvc"
+version = "0.1.0"
+description = "StarVC: joint text and speech auto-regressive voice conversion, with swappable modules"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.2,<3",
+    "torchaudio>=2.2,<3",
+    "numpy",
+    "pyyaml",
+    "safetensors",
+    "soundfile",
+]
+
+[project.optional-dependencies]
+hf = ["transformers>=4.45,<5"]
+train = ["lightning>=2.2,<3", "tensorboard"]
+# setuptools<81: webrtcvad (via resemblyzer) still imports pkg_resources.
+eval = ["transformers>=4.45,<5", "jiwer", "resemblyzer", "setuptools<81"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["starvc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
