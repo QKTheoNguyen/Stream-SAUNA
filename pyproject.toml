@@ -21,7 +21,7 @@ hf = ["transformers>=4.45,<5"]
 train = ["lightning>=2.2,<3", "tensorboard"]
 # setuptools<81: webrtcvad (via resemblyzer) still imports pkg_resources.
 eval = ["transformers>=4.45,<5", "jiwer", "resemblyzer", "setuptools<81"]
-dev = ["pytest"]
+dev = ["pytest", "ipykernel", "matplotlib"]
 
 [tool.setuptools.packages.find]
 include = ["starvc*"]

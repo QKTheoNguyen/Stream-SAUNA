@@ -1,0 +1,5 @@
+description: exp000 with keep-best export, early stopping and reduce-on-plateau for stages 2-3
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc: {}
+  stage3_joint: {}

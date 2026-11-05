@@ -37,12 +37,13 @@ def test_export_roundtrip(model, tmp_path):
     assert torch.equal(loaded.speaker_adapter.net[0].weight, model.speaker_adapter.net[0].weight)
 
 
-def test_train_two_stages_and_resume(libritts_tar, tmp_path, cfg):  # noqa: F811
+@pytest.fixture
+def stage(libritts_tar, tmp_path, cfg):  # noqa: F811
+    """Builds a tiny TrainConfig on a packed toy corpus with cached features."""
     from starvc.data.extract import extract
     from starvc.data.pack import pack_libritts
     from starvc.data.packed import PackedCorpus
     from starvc.training.config import TrainConfig
-    from starvc.training.train import run
 
     pack = tmp_path / "pack"
     pack_libritts(libritts_tar, pack, max_seconds=2.0)
@@ -50,7 +51,7 @@ def test_train_two_stages_and_resume(libritts_tar, tmp_path, cfg):  # noqa: F811
     for role in ("codec", "speaker_encoder"):
         extract(corpus, role, getattr(cfg, role), "cpu")
 
-    def stage(name, overrides):
+    def make(name, overrides):
         cfg_path = tmp_path / f"{name}.yaml"
         cfg_path.write_text(f"name: {name}\nmodel: configs/dummy.yaml\n")
         common = [
@@ -61,13 +62,22 @@ def test_train_two_stages_and_resume(libritts_tar, tmp_path, cfg):  # noqa: F811
         ]
         return TrainConfig.from_yaml(cfg_path, common + overrides)
 
-    asr = stage("asr", ["optim.max_steps=4", "stage.asr_prob=1.0", "stage.trainable=[semantic_adapter,lm]"])
+    return make
+
+
+def test_train_two_stages_and_resume(stage):
+    from starvc.training.train import run
+
+    keep = "trainer.keep_checkpoints=true"
+    asr = stage("asr", ["optim.max_steps=4", "stage.asr_prob=1.0", "stage.trainable=[semantic_adapter,lm]", keep])
     run(asr)
     assert (asr.run_dir / "export" / "model.safetensors").exists()
+    assert (asr.run_dir / "export_last" / "model.safetensors").exists()
+    assert (asr.run_dir / "checkpoints" / "best.ckpt").exists()
     ckpt = torch.load(asr.run_dir / "checkpoints" / "last.ckpt", weights_only=False)
     assert not any(k.startswith("model.codec.") for k in ckpt["state_dict"])
 
-    vc = stage("vc", ["optim.max_steps=2", f"init_from={asr.run_dir / 'export'}"])
+    vc = stage("vc", ["optim.max_steps=2", f"init_from={asr.run_dir / 'export'}", keep])
     run(vc)
     # Resume: raising max_steps continues from last.ckpt instead of restarting.
     vc.optim.max_steps = 4
@@ -75,6 +85,33 @@ def test_train_two_stages_and_resume(libritts_tar, tmp_path, cfg):  # noqa: F811
     ckpts = vc.run_dir / "checkpoints"
     listing = {f.name: (f.readlink().name if f.is_symlink() else torch.load(f, weights_only=False)["global_step"]) for f in ckpts.iterdir()}
     assert torch.load(ckpts / "last.ckpt", weights_only=False)["global_step"] == 4, listing
+
+
+def test_early_stop_and_plateau(stage):
+    from starvc.training.train import run
+
+    # min_delta=1e3: no validation round counts as an improvement after the first.
+    cfg = stage("es", [
+        "optim.max_steps=20", "stage.asr_prob=1.0", "stage.trainable=[semantic_adapter,lm]",
+        "optim.schedule=plateau", "optim.plateau_patience=1", "optim.plateau_factor=0.5",
+        "trainer.min_delta=1000", "trainer.early_stop_patience=1",
+    ])
+    module = run(cfg)
+    assert module.global_step == 4  # validations at steps 2 and 4, stopped after the second
+    assert module.lr_scale == 0.5
+    assert (cfg.run_dir / "export" / "model.safetensors").exists()
+
+    from starvc.training.meta import read_meta
+
+    meta = read_meta(cfg.run_dir)
+    assert meta["status"] == "done" and meta["result"]["stopped_early"]
+    assert meta["result"]["best_step"] in (2, 4) and meta["git"]["commit"]
+    assert not (cfg.run_dir / "checkpoints").exists()  # pruned after success
+    with pytest.raises(RuntimeError, match="pruned"):
+        run(cfg)
+    cfg.optim.lr = 1.0
+    with pytest.raises(RuntimeError, match="different config"):
+        run(cfg)
 
 
 def test_config_expands_env(tmp_path, monkeypatch):

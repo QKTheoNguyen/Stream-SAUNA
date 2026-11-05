@@ -17,3 +17,10 @@ optim:
   lr: 5.0e-5
   warmup_steps: 500
   max_steps: 60000
+  # Halve lr after 2 validations (4k steps) without improvement; max_steps is a cap.
+  schedule: plateau
+  plateau_factor: 0.5
+  plateau_patience: 2
+trainer:
+  # Stop after 5 validations (10k steps) without improvement; export = best val/loss.
+  early_stop_patience: 5

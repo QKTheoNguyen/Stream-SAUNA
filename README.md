@@ -5,6 +5,7 @@ tokens and Mimi audio tokens with one auto-regressive LM. Every module
 (semantic encoder, speaker encoder, codec, LM, tokenizer) is swappable by name.
 
 Spec: `docs/STARVC_SPEC.md`. Packaging rules: `docs/STANDALONE_ANONYMIZER_RULES.md`.
+Experiments and training controls: `docs/EXPERIMENTS.md`.
 
 ## Install
 
@@ -24,13 +25,34 @@ entry points by hand.
 scripts/download_libritts_r.sh                       # -> $STARVC_RAW
 scripts/submit.sh pack                               # tar.gz -> $STARVC_DATA/packs (CPU)
 scripts/submit.sh extract                            # cache Mimi codes + speaker embeddings (GPU)
-scripts/submit.sh train -- configs/train/stage1_asr.yaml
-scripts/submit.sh train -- configs/train/stage2_vc.yaml
-scripts/submit.sh train -- configs/train/stage3_joint.yaml
-# Logs: $STARVC_DATA/logs. Runs: $STARVC_DATA/runs/<stage>/{checkpoints,export,tb}
+scripts/experiment.sh launch configs/experiments/exp001-keepbest.yaml   # chained stage jobs
+scripts/experiment.sh list                                              # all experiments, status, best val
+# Logs: $STARVC_DATA/logs. Runs: $STARVC_DATA/runs/<experiment>/<stage>/
+#   export/ (best val checkpoint; the next stage starts from it), export_last/, tb/, meta.json, train_config.yaml
 python -m starvc.data.pool --export <run>/export --packs <train packs>
 python -m starvc.eval.evaluate --export <run>/export --pack <packs>/test_clean --out <eval dir>
 ```
+
+## Experiments
+
+Every training run is versioned. A new idea is a new file
+`configs/experiments/expNNN-<slug>.yaml` (`scripts/experiment.sh next` gives the
+number) holding only overrides on `configs/train/<stage>.yaml`; unchanged stages
+are reused from earlier experiments:
+
+```yaml
+description: Higher speaker-adapter dropout
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc: {model.speaker_adapter.dropout: 0.3}
+  stage3_joint: {}
+```
+
+`launch --dry-run` shows the plan. A relaunch resumes unfinished stages and skips
+finished ones; a changed config is refused unless `--fresh`, which moves the old
+run aside. Each run records its git commit (plus `code.patch` if the tree was
+dirty) in `meta.json`. Checkpoints are deleted after a successful run unless
+`keep_checkpoints: true`.
 
 ## Inference
 

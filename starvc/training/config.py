@@ -37,8 +37,14 @@ class OptimConfig:
     betas: list[float] = field(default_factory=lambda: [0.9, 0.95])
     warmup_steps: int = 1000
     max_steps: int = 20000
-    min_lr_ratio: float = 0.1
+    min_lr_ratio: float = 0.1  # floor of both schedules, as a fraction of lr
     grad_clip: float = 1.0
+    # After warmup: "cosine" decays to min_lr_ratio at max_steps; "plateau" keeps
+    # lr flat and multiplies it by plateau_factor when trainer.monitor has not
+    # improved for plateau_patience validation rounds.
+    schedule: str = "cosine"
+    plateau_factor: float = 0.5
+    plateau_patience: int = 2
 
 
 @dataclass
@@ -55,6 +61,14 @@ class TrainerConfig:
     limit_val_batches: int = 50
     ckpt_every_n_steps: int = 2000
     keep_last: int = 2
+    # Validation metric for the best checkpoint, early stopping and the plateau
+    # schedule. The export is taken from the best checkpoint (export_last/ holds
+    # the final weights).
+    monitor: str = "val/loss"
+    min_delta: float = 0.0  # smaller improvements count as no improvement
+    early_stop_patience: int | None = None  # validation rounds; None = off
+    # Checkpoints are only needed to resume; a finished run keeps its exports.
+    keep_checkpoints: bool = False
 
 
 @dataclass
@@ -68,6 +82,8 @@ class TrainConfig:
     data: DataConfig = field(default_factory=DataConfig)
     optim: OptimConfig = field(default_factory=OptimConfig)
     trainer: TrainerConfig = field(default_factory=TrainerConfig)
+    experiment: str | None = None  # set by starvc.experiments
+    description: str = ""
 
     @property
     def run_dir(self) -> Path:
@@ -79,19 +95,32 @@ class TrainConfig:
         return ModelConfig.from_yaml(self.model)
 
     @classmethod
-    def from_yaml(cls, path: str | Path, overrides: list[str] | None = None) -> "TrainConfig":
+    def from_yaml(cls, path: str | Path, overrides: list[str] | dict[str, Any] | None = None) -> "TrainConfig":
+        """``overrides``: ``["a.b=value", ...]`` (values parsed as YAML) or ``{"a.b": value}``.
+
+        ``model.*`` keys edit the model config, loading it inline from its YAML if needed.
+        """
         d = yaml.safe_load(Path(path).read_text())
-        for o in overrides or []:
-            key, _, value = o.partition("=")
-            node = d
+        if isinstance(overrides, list):
+            overrides = {k: yaml.safe_load(v) for k, _, v in (o.partition("=") for o in overrides)}
+        for key, value in (overrides or {}).items():
             *parents, leaf = key.split(".")
+            if parents and parents[0] == "model" and isinstance(d.get("model"), str):
+                d["model"] = ModelConfig.from_yaml(d["model"]).to_dict()
+            node = d
             for p in parents:
                 node = node.setdefault(p, {})
-            node[leaf] = yaml.safe_load(value)
+            node[leaf] = value
         return _build(cls, expand_env(d))
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    def resolved_dict(self) -> dict[str, Any]:
+        """Like to_dict, with the model config inlined; loads back with from_yaml."""
+        d = self.to_dict()
+        d["model"] = self.model_config().to_dict()
+        return d
 
 
 def expand_env(value: Any) -> Any:

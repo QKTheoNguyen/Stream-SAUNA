@@ -15,3 +15,6 @@ optim:
   lr: 1.0e-4
   warmup_steps: 1000
   max_steps: 20000
+trainer:
+  # Stop after 5 validations (10k steps) without improvement; export = best val/loss.
+  early_stop_patience: 5

@@ -8,7 +8,7 @@ import lightning as L
 import torch
 from torch.utils.data import DataLoader
 
-from starvc.checkpoint import load_trainable, save_export
+from starvc.checkpoint import load_trainable
 from starvc.data.dataset import StarVCDataset, collate
 from starvc.model import FROZEN, StarVCModel
 from starvc.training.config import TrainConfig
@@ -28,6 +28,10 @@ class StarVCLightning(L.LightningModule):
         # Checkpoints omit the frozen pretrained modules (see on_save_checkpoint).
         self.strict_loading = False
         self.save_hyperparameters({"train": cfg.to_dict(), "model": model_cfg.to_dict()})
+        # Reduce-on-plateau state; saved in checkpoints so resuming keeps it.
+        self.lr_scale = 1.0
+        self.plateau_best = math.inf
+        self.plateau_bad = 0
 
     # ----------------------------------------------------------------- steps
 
@@ -67,14 +71,35 @@ class StarVCLightning(L.LightningModule):
             lr=o.lr, betas=tuple(o.betas),  # not fused: Lightning AMP forbids clipping with it
         )
 
+        if o.schedule not in ("cosine", "plateau"):
+            raise ValueError(f"Unknown optim.schedule {o.schedule!r}")
+
         def lr_lambda(step: int) -> float:
             if step < o.warmup_steps:
                 return (step + 1) / o.warmup_steps
+            if o.schedule == "plateau":
+                return self.lr_scale
             t = min(1.0, (step - o.warmup_steps) / max(1, o.max_steps - o.warmup_steps))
             return o.min_lr_ratio + (1 - o.min_lr_ratio) * 0.5 * (1 + math.cos(math.pi * t))
 
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
         return {"optimizer": opt, "lr_scheduler": {"scheduler": sched, "interval": "step"}}
+
+    def on_validation_end(self):
+        o, t = self.cfg.optim, self.cfg.trainer
+        if o.schedule != "plateau" or self.trainer.sanity_checking or self.global_step < o.warmup_steps:
+            return
+        value = self.trainer.callback_metrics.get(t.monitor)
+        if value is None:
+            raise KeyError(f"trainer.monitor={t.monitor!r} was not logged; have {sorted(self.trainer.callback_metrics)}")
+        if float(value) < self.plateau_best - t.min_delta:
+            self.plateau_best, self.plateau_bad = float(value), 0
+        else:
+            self.plateau_bad += 1
+            if self.plateau_bad >= o.plateau_patience:
+                self.lr_scale = max(o.min_lr_ratio, self.lr_scale * o.plateau_factor)
+                self.plateau_bad = 0
+        # Takes effect at the next optimizer step through lr_lambda.
 
     # ------------------------------------------------------------------ data
 
@@ -108,7 +133,9 @@ class StarVCLightning(L.LightningModule):
         checkpoint["state_dict"] = {
             k: v for k, v in checkpoint["state_dict"].items() if k.split(".")[1] not in FROZEN
         }
+        checkpoint["plateau"] = {"lr_scale": self.lr_scale, "best": self.plateau_best, "bad": self.plateau_bad}
 
-    def on_train_end(self):
-        if self.trainer.is_global_zero:
-            save_export(self.model, self.cfg.run_dir / "export")
+    def on_load_checkpoint(self, checkpoint):
+        if "plateau" in checkpoint:
+            p = checkpoint["plateau"]
+            self.lr_scale, self.plateau_best, self.plateau_bad = p["lr_scale"], p["best"], p["bad"]
