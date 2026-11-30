@@ -39,13 +39,17 @@ def save_export(model: StarVCModel, out_dir: str | Path) -> Path:
     return out
 
 
-def load_trainable(model: StarVCModel, path: str | Path) -> None:
-    """Load trainable weights; only frozen modules and tied duplicates may be missing."""
+def load_trainable(model: StarVCModel, path: str | Path, skip: list[str] | tuple[str, ...] = ()) -> None:
+    """Load trainable weights; only frozen modules and tied duplicates may be missing.
+
+    Top-level modules in ``skip`` are not loaded and keep their fresh init.
+    """
     from safetensors.torch import load_file
 
-    missing, unexpected = model.load_state_dict(load_file(str(path)), strict=False)
+    state = {k: v for k, v in load_file(str(path)).items() if k.split(".")[0] not in skip}
+    missing, unexpected = model.load_state_dict(state, strict=False)
     tied = set(model.trainable_state_dict()) - set(_dedupe(model.trainable_state_dict()))
-    missing = [k for k in missing if k.split(".")[0] not in FROZEN and k not in tied]
+    missing = [k for k in missing if k.split(".")[0] not in (*FROZEN, *skip) and k not in tied]
     if missing or unexpected:
         raise RuntimeError(f"Checkpoint mismatch. missing={missing[:5]} unexpected={unexpected[:5]}")
 

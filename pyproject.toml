@@ -18,9 +18,10 @@ dependencies = [
 
 [project.optional-dependencies]
 hf = ["transformers>=4.45,<5"]
-train = ["lightning>=2.2,<3", "tensorboard"]
+train = ["lightning>=2.2,<3", "tensorboard", "praat-parselmouth>=0.4.3"]
 # setuptools<81: webrtcvad (via resemblyzer) still imports pkg_resources.
-eval = ["transformers>=4.45,<5", "jiwer", "resemblyzer", "setuptools<81"]
+# speechbrain: ECAPA blocks + fbank for the DAST attacker (starvc.eval.dast).
+eval = ["transformers>=4.45,<5", "jiwer", "resemblyzer", "setuptools<81", "speechbrain>=1.0,<2"]
 dev = ["pytest", "ipykernel", "matplotlib"]
 
 [tool.setuptools.packages.find]

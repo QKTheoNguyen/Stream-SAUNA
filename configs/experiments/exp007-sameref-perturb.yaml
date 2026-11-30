@@ -1,0 +1,16 @@
+# exp005 + exp006 combined: speaker reference = the target clip itself, and every
+# VC source pitch- and formant-shifted before Whisper. exp006 was still improving
+# at its 60k cap, so the cap is raised to 100k (early stopping still applies).
+# Stage 2 only.
+description: exp005 (same-clip reference) + exp006 (source perturbation), 100k step cap
+sbatch: ["--cpus-per-task=16"]
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc:
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    data.num_workers: 14
+    stage.parallel_prob: 0.5
+    stage.parallel_side: target
+    stage.same_utterance_ref: true
+    stage.perturb_prob: 1.0
+    optim.max_steps: 100000

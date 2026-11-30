@@ -69,7 +69,7 @@ def load_experiment(path: str | Path) -> tuple[str, dict[str, Any]]:
     if not NAME.match(name):
         raise ValueError(f"Experiment file must be named expNNN-<slug>.yaml (lowercase), got {path.name}")
     spec = yaml.safe_load(path.read_text()) or {}
-    unknown = set(spec) - {"description", "keep_checkpoints", "stages"}
+    unknown = set(spec) - {"description", "keep_checkpoints", "sbatch", "stages"}
     if unknown:
         raise KeyError(f"Unknown experiment keys: {sorted(unknown)}")
     if not spec.get("stages"):
@@ -168,8 +168,9 @@ def job_name(experiment: str, stage: str) -> str:
     return f"{experiment}.{stage}"
 
 
-def launch(path: str | Path, dry_run: bool = False, fresh: bool = False) -> list[str]:
+def launch(path: str | Path, dry_run: bool = False, fresh: bool = False, after: str | None = None) -> list[str]:
     name, plans = plan(path)
+    sbatch_opts = [str(o) for o in load_experiment(path)[1].get("sbatch", [])]
     queued = queued_job_names()
     for p in plans:
         if p.action in ("train", "resume", "conflict") and job_name(name, p.stage) in queued:
@@ -191,7 +192,7 @@ def launch(path: str | Path, dry_run: bool = False, fresh: bool = False) -> list
         return []
 
     job_ids: list[str] = []
-    dep: str | None = None
+    dep: str | None = after  # first trained stage waits for this job (e.g. feature extraction)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     for p in plans:
         if p.action in ("reuse", "done"):
@@ -205,7 +206,7 @@ def launch(path: str | Path, dry_run: bool = False, fresh: bool = False) -> list
         cfg_file.write_text(yaml.safe_dump(p.config.resolved_dict(), sort_keys=False))
         if p.action != "resume":
             M.update_meta(p.run_dir, experiment=name, stage=p.stage, description=p.config.description, status="queued")
-        cmd = [str(REPO / "scripts" / "submit.sh"), "train", "--parsable", f"--job-name={job_name(name, p.stage)}"]
+        cmd = [str(REPO / "scripts" / "submit.sh"), "train", "--parsable", f"--job-name={job_name(name, p.stage)}", *sbatch_opts]
         if dep:
             cmd.append(f"--dependency=afterok:{dep}")
         cmd += ["--", str(cfg_file)]
@@ -287,11 +288,12 @@ def main(argv: list[str] | None = None) -> None:
     lp.add_argument("file")
     lp.add_argument("--dry-run", action="store_true")
     lp.add_argument("--fresh", action="store_true", help="move changed runs aside and retrain them")
+    lp.add_argument("--after", metavar="JOBID", help="start the first trained stage after this job succeeds")
     sub.add_parser("list")
     sub.add_parser("next")
     a = p.parse_args(argv)
     if a.cmd == "launch":
-        launch(a.file, a.dry_run, a.fresh)
+        launch(a.file, a.dry_run, a.fresh, a.after)
     elif a.cmd == "list":
         print(list_experiments())
     else:

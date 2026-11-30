@@ -19,6 +19,15 @@ REPO = Path(__file__).resolve().parents[2]
 # Keys that change neither the data nor the optimization of a run: a relaunch
 # that differs only in these resumes. max_steps may be raised to train longer.
 IGNORED_KEYS = {"optim.max_steps", "trainer.devices", "trainer.num_nodes", "trainer.keep_checkpoints", "description"}
+# Keys added after some runs were saved: missing from a saved config counts as this value.
+ADDED_KEYS = {
+    "data.parallel_packs": [],
+    "stage.parallel_prob": 0.0,
+    "stage.parallel_side": "source",
+    "init_skip": [],
+    "stage.same_utterance_ref": False,
+    "stage.perturb_prob": 0.0,
+}
 
 
 def now() -> str:
@@ -71,7 +80,7 @@ def config_diff(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     import yaml
 
     # Round-trip through YAML so tuples/lists and float spellings compare equal.
-    a, b = (flatten(yaml.safe_load(yaml.safe_dump(d))) for d in (old, new))
+    a, b = ({**ADDED_KEYS, **flatten(yaml.safe_load(yaml.safe_dump(d)))} for d in (old, new))
     return sorted(k for k in a.keys() | b.keys() if k not in IGNORED_KEYS and a.get(k) != b.get(k))
 
 

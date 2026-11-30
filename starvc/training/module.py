@@ -23,7 +23,7 @@ class StarVCLightning(L.LightningModule):
         model_cfg.loss.asr_weight = cfg.stage.asr_weight
         self.model = StarVCModel(model_cfg)
         if cfg.init_from:
-            load_trainable(self.model, f"{cfg.init_from}/model.safetensors")
+            load_trainable(self.model, f"{cfg.init_from}/model.safetensors", skip=cfg.init_skip)
         self.model.set_trainable(cfg.stage.trainable)
         # Checkpoints omit the frozen pretrained modules (see on_save_checkpoint).
         self.strict_loading = False
@@ -49,6 +49,8 @@ class StarVCLightning(L.LightningModule):
             # Monitored by ModelCheckpoint to keep the newest k checkpoints.
             self.log("global_step", float(self.global_step), on_step=True)
             self.log("train/audio_seconds", batch["source_lens"].sum().float() / self.model.cfg.sample_rate, on_step=True)
+            if "parallel" in batch:
+                self.log("train/parallel_frac", batch["parallel"].float().mean(), on_step=True)
         return out["loss"]
 
     def training_step(self, batch, batch_idx):
@@ -105,7 +107,13 @@ class StarVCLightning(L.LightningModule):
 
     def _loader(self, packs, train: bool) -> DataLoader:
         d = self.cfg.data
-        ds = StarVCDataset(packs, self.model.cfg, self.model.tokenizer, asr_prob=self.cfg.stage.asr_prob, seed=self.cfg.seed)
+        ds = StarVCDataset(
+            packs, self.model.cfg, self.model.tokenizer, asr_prob=self.cfg.stage.asr_prob, seed=self.cfg.seed,
+            parallel_packs=d.parallel_packs, parallel_prob=self.cfg.stage.parallel_prob,
+            parallel_side=self.cfg.stage.parallel_side,
+            same_utterance_ref=self.cfg.stage.same_utterance_ref,
+            perturb_prob=self.cfg.stage.perturb_prob,
+        )
         sampler = BucketBatchSampler(
             [ds.num_samples(i) for i in range(len(ds))],
             max_samples=int(d.max_batch_seconds * self.model.cfg.sample_rate),

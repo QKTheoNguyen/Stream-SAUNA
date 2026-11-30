@@ -13,6 +13,8 @@ Experiments and training controls: `docs/EXPERIMENTS.md`.
 uv venv .venv --python 3.11
 uv pip install --python .venv/bin/python -e ".[hf,train,eval,dev]"
 cp local.env.example local.env   # set STARVC_DATA, STARVC_RAW and per-job sbatch options
+# Parallel-data generation only: OpenVoice V2 model code, without its pinned dependencies
+uv pip install --python .venv/bin/python --no-deps "git+https://github.com/myshell-ai/OpenVoice.git"
 ```
 
 `local.env` is gitignored: it holds site paths and SLURM partitions. Train
@@ -25,6 +27,7 @@ entry points by hand.
 scripts/download_libritts_r.sh                       # -> $STARVC_RAW
 scripts/submit.sh pack                               # tar.gz -> $STARVC_DATA/packs (CPU)
 scripts/submit.sh extract                            # cache Mimi codes + speaker embeddings (GPU)
+scripts/submit.sh parallel                           # OpenVoice V2 parallel sources (GPU array, needs openvoice)
 scripts/experiment.sh launch configs/experiments/exp001-keepbest.yaml   # chained stage jobs
 scripts/experiment.sh list                                              # all experiments, status, best val
 # Logs: $STARVC_DATA/logs. Runs: $STARVC_DATA/runs/<experiment>/<stage>/
@@ -32,6 +35,17 @@ scripts/experiment.sh list                                              # all ex
 python -m starvc.data.pool --export <run>/export --packs <train packs>
 python -m starvc.eval.evaluate --export <run>/export --pack <packs>/test_clean --out <eval dir>
 ```
+
+Evaluation (`pip install -e .[eval]`) reports WER/CER (Whisper-large-v3) and
+speaker similarity with two independent encoders: `SECS-Res` (Resemblyzer, as in
+the StarVC paper) and `SECS-DAST`, the
+[DAST](https://github.com/monkeyDarefeen/DAST) attacker ASV of the Voice Privacy
+Challenge 2026 (Paper 1, Stage II checkpoint; `--dast-preset paper1_epoch2|paper1_epoch4`).
+`*-src` variants compare the output with the source speaker (lower is better
+anonymization). DAST weights (about 1.4 GB with WavLM-Large) download to
+`$TORCH_HOME` on first use; set `DAST_CKPT_PATH` / `DAST_WAVLM_PATH` to use local
+copies. `local_testing/convert_samples.py` and the sample viewer show DAST
+similarity next to the model's own encoder.
 
 ## Experiments
 

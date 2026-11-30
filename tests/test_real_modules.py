@@ -71,6 +71,21 @@ def test_eres2net_separates_speakers(utts):
     assert torch.allclose(torch.nn.functional.normalize(alone, dim=-1)[0], e[0], atol=1e-4)
 
 
+def test_dast_separates_speakers(utts):
+    import numpy as np
+
+    from starvc.eval.dast import DASTScorer
+
+    scorer = DASTScorer(DEVICE)
+    # Native 16 kHz and resampled 24 kHz input must agree.
+    e = [scorer.embed(_load(u, 16000).numpy(), 16000) for u in utts]
+    e24 = scorer.embed(_load(utts[0], 24000).numpy(), 24000)
+    assert all(x.shape == (192,) and abs(np.linalg.norm(x) - 1) < 1e-4 for x in e)
+    same, diff = float(e[0] @ e[1]), float(e[0] @ e[2])
+    assert same > diff, (same, diff)
+    assert float(e[0] @ e24) > 0.98
+
+
 def test_mimi_roundtrip(utts):
     from starvc import build
 

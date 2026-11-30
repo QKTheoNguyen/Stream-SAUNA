@@ -37,6 +37,21 @@ def test_export_roundtrip(model, tmp_path):
     assert torch.equal(loaded.speaker_adapter.net[0].weight, model.speaker_adapter.net[0].weight)
 
 
+def test_init_skip_allows_new_speaker_encoder_size(model, cfg, tmp_path):
+    from starvc.checkpoint import load_trainable
+    from starvc.model import StarVCModel
+
+    save_export(model, tmp_path / "export")
+    cfg.speaker_encoder["output_dim"] = 24  # other encoder size -> adapter shape changes
+    other = StarVCModel(cfg)
+    with pytest.raises(RuntimeError):
+        load_trainable(other, tmp_path / "export" / "model.safetensors")
+    fresh = other.speaker_adapter.net[0].weight.clone()
+    load_trainable(other, tmp_path / "export" / "model.safetensors", skip=["speaker_adapter"])
+    assert torch.equal(other.speaker_adapter.net[0].weight, fresh)
+    assert torch.equal(other.audio_heads[0].weight, model.audio_heads[0].weight)
+
+
 @pytest.fixture
 def stage(libritts_tar, tmp_path, cfg):  # noqa: F811
     """Builds a tiny TrainConfig on a packed toy corpus with cached features."""
@@ -126,3 +141,11 @@ def test_config_expands_env(tmp_path, monkeypatch):
     monkeypatch.delenv("STARVC_DATA")
     with pytest.raises(KeyError, match="STARVC_DATA"):
         TrainConfig.from_yaml(path)
+
+
+def test_config_diff_tolerates_added_keys():
+    from starvc.training.meta import config_diff
+
+    old = {"stage": {"parallel_prob": 0.5}}
+    assert config_diff(old, {"stage": {"parallel_prob": 0.5, "parallel_side": "source"}}) == []
+    assert config_diff(old, {"stage": {"parallel_prob": 0.5, "parallel_side": "target"}}) == ["stage.parallel_side"]

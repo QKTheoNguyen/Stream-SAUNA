@@ -1,0 +1,17 @@
+# Same as exp002, but the speaker encoder is the English ERes2Net-base (VoxCeleb,
+# 192-dim) instead of the Chinese 3D-Speaker ERes2Net-large (512-dim). Needs its
+# embeddings extracted first: scripts/submit.sh extract -- configs/starvc-voxceleb.yaml
+# Stage 1 never trains the speaker adapter, so stage 2 starts it from fresh init
+# (init_skip) instead of loading the unused 512-dim one from exp000.
+description: exp002 + English ERes2Net-base (VoxCeleb) speaker encoder
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc:
+    model.speaker_encoder.preset: base_voxceleb
+    init_skip: [speaker_adapter]
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    stage.parallel_prob: 0.5
+  stage3_joint:
+    model.speaker_encoder.preset: base_voxceleb
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    stage.parallel_prob: 0.2

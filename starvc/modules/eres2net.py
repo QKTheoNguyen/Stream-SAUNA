@@ -15,6 +15,12 @@ PRESETS = {
         "file": "eres2net_large_model.ckpt",
         "args": {"feat_dim": 80, "embedding_size": 512, "m_channels": 64},
     },
+    # English (VoxCeleb) ERes2Net-base. 3D-Speaker publishes no English large model.
+    "base_voxceleb": {
+        "repo": "iic/speech_eres2net_sv_en_voxceleb_16k",
+        "file": "pretrained_eres2net.ckpt",
+        "args": {"feat_dim": 80, "embedding_size": 192, "m_channels": 32},
+    },
 }
 
 

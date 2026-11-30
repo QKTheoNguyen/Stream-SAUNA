@@ -19,12 +19,34 @@ class StageConfig:
     trainable: list[str] = field(default_factory=lambda: ["semantic_adapter", "speaker_adapter", "lm"])
     asr_prob: float = 0.0  # share of samples given the ASR task
     asr_weight: float | None = None  # w'; None = plain sum (single-task stages)
+    # Share of VC samples that use the synthetic re-voiced copy from
+    # data.parallel_packs (paper: 0.5 in stage 2, 0.2 in stage 3).
+    parallel_prob: float = 0.0
+    # Where the copy goes. "target" (paper): real source, copy as target audio,
+    # so real sources are seen with another voice. "source" (exp002-exp003):
+    # copy as source, real target; the model learns to convert only
+    # synthetic-sounding input. "target" needs codec + speaker features on the
+    # parallel packs.
+    parallel_side: str = "source"
+    # VC speaker reference from the target clip itself instead of another
+    # utterance of the same speaker (for a parallel target: the copy itself).
+    same_utterance_ref: bool = False
+    # Share of VC samples whose source gets a random pitch + formant shift
+    # (starvc.data.perturb) before the semantic encoder.
+    perturb_prob: float = 0.0
+
+    def __post_init__(self):
+        if self.parallel_side not in ("source", "target"):
+            raise ValueError(f"stage.parallel_side must be 'source' or 'target', got {self.parallel_side!r}")
 
 
 @dataclass
 class DataConfig:
     train_packs: list[str] = field(default_factory=list)
     val_packs: list[str] = field(default_factory=list)
+    # Synthetic parallel packs (starvc.data.parallel), matched to train and val
+    # utterances by id; glob patterns allowed.
+    parallel_packs: list[str] = field(default_factory=list)
     max_batch_seconds: float = 160.0  # padded audio per GPU per step
     bucket_size: int = 2000
     num_workers: int = 4
@@ -77,6 +99,9 @@ class TrainConfig:
     model: str | dict[str, Any]  # path to a model YAML, or the model dict inline
     output_dir: str = "${STARVC_DATA}/runs"
     init_from: str | None = None  # export dir of a previous stage
+    # Top-level modules left at fresh init when loading init_from, e.g.
+    # [speaker_adapter] after switching to a speaker encoder of another size.
+    init_skip: list[str] = field(default_factory=list)
     seed: int = 0
     stage: StageConfig = field(default_factory=StageConfig)
     data: DataConfig = field(default_factory=DataConfig)

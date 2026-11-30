@@ -1,0 +1,11 @@
+# Fixes D2 (no parallel data): VC sources are mixed with OpenVoice V2 re-voiced
+# copies (scripts/submit.sh parallel), targets stay the real utterances.
+description: exp001 + OpenVoice V2 parallel sources (50% in stage 2, 20% in stage 3)
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc:
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    stage.parallel_prob: 0.5
+  stage3_joint:
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    stage.parallel_prob: 0.2

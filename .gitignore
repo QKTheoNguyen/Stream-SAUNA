@@ -5,3 +5,6 @@ __pycache__/
 outputs/
 local.env
 local_testing/
+# Stray Hugging Face cache (the cache belongs in $HF_HOME)
+models--*/
+.locks/
