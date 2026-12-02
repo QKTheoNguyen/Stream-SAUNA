@@ -36,6 +36,30 @@ python -m starvc.data.pool --export <run>/export --packs <train packs>
 python -m starvc.eval.evaluate --export <run>/export --pack <packs>/test_clean --out <eval dir>
 ```
 
+## Comparing systems
+
+Every system converts the same fixed trial files. Each one runs in its own venv
+and writes audio plus a manifest. One scorer then evaluates all of them
+together.
+
+```bash
+python -m starvc.eval.trials --test-pack $STARVC_DATA/packs/test_clean \
+    --pool-pack $STARVC_DATA/packs/train_clean_360 --out $STARVC_DATA/eval/trials   # once
+python -m starvc.eval.generate --export <run>/export --trials $STARVC_DATA/eval/trials/pool.json \
+    --out $STARVC_DATA/eval/<name>/pool
+python -m starvc.eval.score --trials $STARVC_DATA/eval/trials/pool.json \
+    --runs $STARVC_DATA/eval/<name>/pool $STARVC_DATA/eval/sva-pretrained/pool --table pool.md
+```
+
+The two protocols:
+- `vc`: the 200 paper pairs, with targets taken from test_clean speakers.
+- `pool`: the same 200 sources, with targets taken from 100 train_clean_360
+  speakers.
+
+Metrics: WER/CER, SECS (Resemblyzer and DAST), DAST EER (ignorant and
+lazy-informed), RTF and latency. Baselines live in `baselines/`, for example
+[StreamVoiceAnon](baselines/streamvoiceanon/README.md).
+
 Evaluation (`pip install -e .[eval]`) reports WER/CER (Whisper-large-v3) and
 speaker similarity with two independent encoders: `SECS-Res` (Resemblyzer, as in
 the StarVC paper) and `SECS-DAST`, the
