@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sva-baseline"
+version = "0.1.0"
+description = "StreamVoiceAnon baseline adapter for the Stream-SAUNA evaluation protocol"
+requires-python = ">=3.11"
+# Installed by setup_env.sh into its own venv (torch 2.4, Hydra), never into the main repo venv.
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["sva_baseline*"]
+
+[tool.setuptools.package-data]
+sva_baseline = ["upstream.json"]

@@ -1,0 +1,17 @@
+# StarVC as in the paper (Li et al. 2025), with pretrained Qwen2.5-0.5B init.
+model:
+  semantic_encoder: {name: whisper, model_name: openai/whisper-small}
+  speaker_encoder: {name: eres2net, preset: large_3dspeaker}
+  codec: {name: mimi, model_name: kyutai/mimi, num_codebooks: 8}
+  backbone: {name: hf_causal_lm, model_name: Qwen/Qwen2.5-0.5B, pretrained: true}
+  tokenizer: {name: hf, model_name: Qwen/Qwen2.5-0.5B}
+  semantic_adapter: {stack: 1}
+  speaker_adapter: {dropout: 0.1}
+  loss:
+    text_weight: 0.5
+    codebook_weights: [1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.7, 0.7]
+  sampling:
+    text_temperature: 0.0
+    audio_temperature: 0.8
+    audio_top_k: 50
+    max_steps: 500

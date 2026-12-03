@@ -1,0 +1,15 @@
+# exp004 stage 2 with every VC source pitch- and formant-shifted before Whisper
+# (starvc.data.perturb, NANSY ranges), so the source voice cannot be copied from
+# the semantic features. Praat runs in the data loader (~3.2 CPU-s per step,
+# each call in a forked child with a timeout, see starvc/data/perturb.py),
+# hence more workers and CPUs. Stage 2 only.
+description: exp004 stage 2 + random pitch/formant perturbation of all VC sources
+sbatch: ["--cpus-per-task=16"]
+stages:
+  stage1_asr: {reuse: exp000-baseline}
+  stage2_vc:
+    data.parallel_packs: ["${STARVC_DATA}/packs/parallel_openvoice/*/shard-*"]
+    data.num_workers: 14
+    stage.parallel_prob: 0.5
+    stage.parallel_side: target
+    stage.perturb_prob: 1.0

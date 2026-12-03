@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+# Shared benchmark used by every system compared in Stream-SAUNA:
+# data packs (anonbench.data) and the evaluation protocol (anonbench.eval).
+# The systems themselves live in baselines/<name>/, each with its own pyproject.
+[project]
+name = "anonbench"
+version = "0.1.0"
+description = "Data packs and evaluation protocol for the Stream-SAUNA speaker-anonymization comparisons"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.2,<3",
+    "torchaudio>=2.2,<3",
+    "numpy",
+    "soundfile",
+]
+
+[project.optional-dependencies]
+# setuptools<81: webrtcvad (via resemblyzer) still imports pkg_resources.
+# speechbrain: ECAPA blocks + fbank for the DAST attacker (anonbench.eval.dast).
+# scikit-learn, scipy: LID calibration (anonbench.eval.metrics.privacy).
+eval = ["transformers>=4.45,<5", "jiwer", "resemblyzer", "setuptools<81", "speechbrain>=1.0,<2", "scikit-learn", "scipy"]
+# funasr: emotion2vec_plus_large for UAR / MED (anonbench.eval.metrics.emotion); imported lazily.
+emo = ["funasr>=1.1"]
+dev = ["pytest", "ipykernel", "matplotlib"]
+
+[tool.setuptools.packages.find]
+include = ["anonbench*"]
+
+[tool.pytest.ini_options]
+# anonbench tests + StarVC tests (run from the repo root; the SVA baseline has its own venv).
+testpaths = ["tests", "baselines/starvc/tests"]

@@ -1,0 +1,13 @@
+# Paper ablation "smaller model": 12-layer LM, dim 448, intermediate 2240 (random init).
+model:
+  semantic_encoder: {name: whisper, model_name: openai/whisper-small}
+  speaker_encoder: {name: eres2net, preset: large_3dspeaker}
+  codec: {name: mimi, model_name: kyutai/mimi, num_codebooks: 8}
+  backbone:
+    name: hf_causal_lm
+    model_name: Qwen/Qwen2.5-0.5B
+    pretrained: false
+    config_overrides: {num_hidden_layers: 12, hidden_size: 448, intermediate_size: 2240, num_attention_heads: 7, num_key_value_heads: 1}
+  tokenizer: {name: hf, model_name: Qwen/Qwen2.5-0.5B}
+  loss:
+    codebook_weights: [1.0, 1.0, 0.9, 0.9, 0.8, 0.8, 0.7, 0.7]

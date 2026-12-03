@@ -1,0 +1,12 @@
+# First full run (2026-11-04). Trained before keep-best existed: its exports are
+# the final weights (step 20k / 60k / 60k), and stages 2-3 overfit after ~22k.
+description: Paper setup, cosine schedule, fixed step counts (exports = final weights)
+stages:
+  stage1_asr:
+    trainer.early_stop_patience: null
+  stage2_vc:
+    optim.schedule: cosine
+    trainer.early_stop_patience: null
+  stage3_joint:
+    optim.schedule: cosine
+    trainer.early_stop_patience: null

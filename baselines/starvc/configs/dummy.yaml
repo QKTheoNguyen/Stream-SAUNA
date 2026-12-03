@@ -1,0 +1,14 @@
+# Tiny random modules for CPU tests and pipeline debugging.
+model:
+  semantic_encoder: {name: dummy, output_dim: 32}
+  speaker_encoder: {name: dummy, output_dim: 16}
+  codec: {name: dummy, num_codebooks: 4, codebook_size: 16}
+  backbone: {name: dummy, dim: 32, layers: 2, heads: 4, text_vocab_size: 258}
+  tokenizer: {name: dummy}
+  semantic_adapter: {stack: 1}
+  speaker_adapter: {dropout: 0.0}
+  loss:
+    text_weight: 0.5
+    codebook_weights: [1.0, 1.0, 0.9, 0.9]
+  sampling:
+    max_steps: 60

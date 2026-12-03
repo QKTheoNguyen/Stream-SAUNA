@@ -1,0 +1,48 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Site-specific settings (copy local.env.example -> local.env)
+local.env
+.env
+
+# Local scratch work
+local_testing/
+
+# Run artifacts (real outputs belong in $STARVC_DATA)
+outputs/
+runs/
+logs/
+wandb/
+lightning_logs/
+slurm-*.out
+*.log
+
+# Checkpoints and weights
+pretrained_checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+
+# Audio and packed data
+*.wav
+*.flac
+*.mp3
+*.tar.gz
+*.npy
+*.npz
+
+# Stray Hugging Face cache (the cache belongs in $HF_HOME)
+models--*/
+.locks/
