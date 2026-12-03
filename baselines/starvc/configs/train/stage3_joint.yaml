@@ -1,0 +1,26 @@
+# Stage 3 (paper 2.2.3): joint ASR-VC, 20% ASR / 80% VC samples, L = w' L_ASR + (1 - w') L_VC.
+name: stage3_joint
+model: baselines/starvc/configs/starvc.yaml
+init_from: ${STARVC_DATA}/runs/stage2_vc/export
+stage:
+  trainable: [semantic_adapter, speaker_adapter, lm]
+  asr_prob: 0.2
+  asr_weight: 0.5
+data:
+  train_packs:
+    - ${STARVC_DATA}/packs/train_clean_100
+    - ${STARVC_DATA}/packs/train_clean_360
+  val_packs:
+    - ${STARVC_DATA}/packs/dev_clean
+  max_batch_seconds: 160
+optim:
+  lr: 5.0e-5
+  warmup_steps: 500
+  max_steps: 60000
+  # Halve lr after 2 validations (4k steps) without improvement; max_steps is a cap.
+  schedule: plateau
+  plateau_factor: 0.5
+  plateau_patience: 2
+trainer:
+  # Stop after 5 validations (10k steps) without improvement; export = best val/loss.
+  early_stop_patience: 5

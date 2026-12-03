@@ -8,13 +8,13 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from starvc.data.packed import PackedCorpus
-from starvc.eval.metrics import Context, Run
-from starvc.eval.metrics.emotion import uar
-from starvc.eval.metrics.privacy import asv_eer, compute_eer, lid_metrics, lid_summary
-from starvc.eval.protocol import load_outputs, run_generation
-from starvc.eval.score import format_table, load_runs
-from starvc.eval.trials import TrialAudio, build_emo, build_vpc, load_trials, read_vpc_lists
+from anonbench.data.packed import PackedCorpus
+from anonbench.eval.metrics import Context, Run
+from anonbench.eval.metrics.emotion import uar
+from anonbench.eval.metrics.privacy import asv_eer, compute_eer, lid_metrics, lid_summary
+from anonbench.eval.protocol import load_outputs, run_generation
+from anonbench.eval.score import format_table, load_runs
+from anonbench.eval.trials import TrialAudio, build_emo, build_vpc, load_trials, read_vpc_lists
 
 
 def _write_pack(root, speakers, per_speaker, sr, prefix="", extra=None):

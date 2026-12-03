@@ -5,7 +5,7 @@ import torch
 
 pytest.importorskip("speechbrain")
 
-from starvc.eval.third_party.dast.ecapa import DualStreamECAPA, resample_tensor  # noqa: E402
+from anonbench.eval.third_party.dast.ecapa import DualStreamECAPA, resample_tensor  # noqa: E402
 
 
 @pytest.mark.parametrize("t", [7, 20, 50])
@@ -32,7 +32,7 @@ def test_dual_stream_ecapa_shape():
 
 
 def test_presets_are_paper1():
-    from starvc.eval.dast import DEFAULT_PRESET, PRESETS
+    from anonbench.eval.dast import DEFAULT_PRESET, PRESETS
 
     assert DEFAULT_PRESET == "paper1_epoch4"
     assert set(PRESETS) == {"paper1_epoch2", "paper1_epoch4"}

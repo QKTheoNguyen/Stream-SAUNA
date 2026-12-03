@@ -1,4 +1,4 @@
-"""Generation step for StreamVoiceAnon (output format: starvc.eval.protocol).
+"""Generation step for StreamVoiceAnon (output format: anonbench.eval.protocol).
 
 Run in the SVA venv (setup_env.sh), on a GPU node:
 
@@ -51,7 +51,7 @@ def main() -> None:
     a = p.parse_args()
 
     os.environ.setdefault("TQDM_DISABLE", "1")  # upstream prints a progress bar per utterance
-    from starvc.eval.protocol import run_generation
+    from anonbench.eval.protocol import run_generation
 
     from sva_baseline.anonymizer import StreamVoiceAnon
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build the StreamVoiceAnon venv: Python 3.11, torch/torchaudio 2.4 (CUDA 12.4),
 # upstream's pinned inference requirements, upstream at the pinned commit, the
-# starvc core (packs + evaluation protocol only, no extras) and this adapter.
+# anonbench (packs + evaluation protocol, no extras) and this adapter.
 #
 #   baselines/streamvoiceanon/setup_env.sh            # -> baselines/streamvoiceanon/.venv
 #   SVA_VENV=/scratch/.../sva-venv baselines/streamvoiceanon/setup_env.sh
 #
-# The starvc venv is never touched: SVA needs torch 2.4 + Hydra, starvc does not.
+# The main repo venv is never touched: SVA needs torch 2.4 + Hydra, it does not.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -33,12 +33,12 @@ uv pip install --python "$PY" accelerate==1.6.0 datasets==3.5.0 tensorboard==2.1
 
 # Upstream declares no dependencies (they come from the requirements file above).
 uv pip install --python "$PY" --no-deps "git+$REPO_URL@$COMMIT"
-# starvc core deps (numpy, pyyaml, safetensors, soundfile) are already installed;
+# anonbench deps (numpy, soundfile) are already installed;
 # --no-deps keeps its torch range from replacing torch 2.4.
 uv pip install --python "$PY" --no-deps -e "$REPO" -e "$HERE"
 
 "$PY" - <<'EOF'
-import torch, streamvoiceanonplus, starvc.eval.protocol, sva_baseline
+import torch, streamvoiceanonplus, anonbench.eval.protocol, anonbench.data.packed, sva_baseline
 print("torch", torch.__version__, "| streamvoiceanonplus", streamvoiceanonplus.__version__, "| cuda", torch.cuda.is_available())
 EOF
 echo "Done. Activate with: source $VENV/bin/activate"

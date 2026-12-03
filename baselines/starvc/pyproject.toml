@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starvc"
+version = "0.1.0"
+description = "StarVC: joint text and speech auto-regressive voice conversion, with swappable modules"
+requires-python = ">=3.11"
+# Inference (starvc.inference) needs only these; anonbench is pulled in by the
+# train / eval extras (packs, datasets, evaluation output format).
+dependencies = [
+    "torch>=2.2,<3",
+    "torchaudio>=2.2,<3",
+    "numpy",
+    "pyyaml",
+    "safetensors",
+    "soundfile",
+]
+
+[project.optional-dependencies]
+hf = ["transformers>=4.45,<5"]
+train = ["anonbench", "lightning>=2.2,<3", "tensorboard", "praat-parselmouth>=0.4.3"]
+eval = ["anonbench[eval]"]
+
+[tool.uv.sources]
+anonbench = { path = "../..", editable = true }
+
+[tool.setuptools.packages.find]
+include = ["starvc*"]

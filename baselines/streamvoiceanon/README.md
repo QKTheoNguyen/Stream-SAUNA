@@ -6,10 +6,9 @@ is installed from its git repository at the commit pinned in
 [`sva_baseline/upstream.json`](sva_baseline/upstream.json); its weights come
 from `Plachta/StreamVoiceAnon` at a pinned revision, with sha256 checks.
 
-It lives outside `starvc` because it needs torch 2.4 and Hydra. It has its own
-venv and `starvc` never imports it. The venv installs the `starvc` core without
-extras, only to read packs and write outputs in the evaluation format
-(`starvc.eval.protocol`).
+It needs torch 2.4 and Hydra, so it has its own venv and nothing in the main
+repo venv imports it. The venv installs `anonbench` without extras, only to
+read packs and write outputs in the evaluation format (`anonbench.eval.protocol`).
 
 ## Setup
 
@@ -40,7 +39,7 @@ CAMPPlus, Spark speaker encoder) always use the pinned files.
 
 ## Evaluation
 
-The trial files are built once, in the starvc venv (see `starvc/eval/trials.py`).
+The trial files are built once, in the main repo venv (see `anonbench/eval/trials.py`).
 Then, on a GPU node:
 
 ```bash
@@ -50,8 +49,8 @@ for p in vpc emo; do
   $SVA -m sva_baseline.generate --trials $STARVC_DATA/eval/trials/$p.json \
       --out $STARVC_DATA/eval/sva-pretrained/$p --compile
 done
-# Score in the starvc venv, together with the other systems:
-.venv/bin/python -m starvc.eval.score --trials $STARVC_DATA/eval/trials/vpc.json \
+# Score in the main repo venv, together with the other systems:
+.venv/bin/python -m anonbench.eval.score --trials $STARVC_DATA/eval/trials/vpc.json \
     --runs $STARVC_DATA/eval/starvc-exp007/vpc $STARVC_DATA/eval/sva-pretrained/vpc \
     --table $STARVC_DATA/eval/vpc.md
 ```
@@ -112,3 +111,9 @@ pinned weights' output; this check passes.
 Upstream inference code is MIT and the original training code is Apache-2.0
 (see upstream `LICENSE`, `NOTICE`, `LICENSES/`). For the weights, see the
 Hugging Face model card.
+
+## Experiments
+
+Variants (for example a different content-encoder flow) go in
+[`experiments/`](experiments/README.md), one folder each; `upstream_training/`
+is never edited.

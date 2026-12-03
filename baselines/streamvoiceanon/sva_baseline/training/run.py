@@ -1,4 +1,4 @@
-"""Train StreamVoiceAnon on starvc packs with upstream's trainers.
+"""Train StreamVoiceAnon on anonbench packs with upstream's trainers.
 
     accelerate launch --multi_gpu --num_processes 4 --mixed_precision bf16 \
         -m sva_baseline.training.run --stage asr  --run-dir $R/sva-librittsr/asr ...
@@ -230,7 +230,7 @@ def make_trainer(stage: str, config_path: Path, run_dir: Path, a: argparse.Names
             from accelerate.utils import broadcast
 
             acc, a = self.accelerator, self.args
-            from starvc.data.packed import PackedCorpus
+            from anonbench.data.packed import PackedCorpus
 
             world = acc.num_processes
             train_size = a.train_limit or sum(len(PackedCorpus(p)) for p in a.train_packs)

@@ -11,4 +11,4 @@ set -euo pipefail
 SUBSETS=(train_clean_100 train_clean_360 dev_clean test_clean)
 S=${SUBSETS[$SLURM_ARRAY_TASK_ID]}
 cd "$SLURM_SUBMIT_DIR"
-.venv/bin/python -m starvc.data.pack --tar "$STARVC_RAW/$S.tar.gz" --out "$STARVC_DATA/packs/$S"
+.venv/bin/python -m anonbench.data.pack --tar "$STARVC_RAW/$S.tar.gz" --out "$STARVC_DATA/packs/$S"

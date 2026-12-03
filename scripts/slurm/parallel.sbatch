@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Synthetic parallel data with OpenVoice V2 (starvc.data.parallel), one array task per shard.
+# Synthetic parallel data with OpenVoice V2 (anonbench.data.parallel), one array task per shard.
 # Usage: scripts/submit.sh parallel
 # Output: $STARVC_DATA/packs/parallel_openvoice/<subset>/shard-SS-of-NN (finished shards are skipped).
 #SBATCH --job-name=starvc-parallel
@@ -18,5 +18,5 @@ for p in "${PLAN[@]}"; do
 done
 read -r SUBSET SHARD NUM <<< "${TASKS[$SLURM_ARRAY_TASK_ID]}"
 cd "$SLURM_SUBMIT_DIR"
-.venv/bin/python -m starvc.data.parallel --pack "$STARVC_DATA/packs/$SUBSET" \
+.venv/bin/python -m anonbench.data.parallel --pack "$STARVC_DATA/packs/$SUBSET" \
     --out "$STARVC_DATA/packs/parallel_openvoice/$SUBSET" --shard "$SHARD" --num-shards "$NUM"

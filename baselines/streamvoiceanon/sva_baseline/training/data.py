@@ -2,7 +2,7 @@
 
 Upstream streams Emilia through ``dataloaders.hf_stream_dataloader``. Here the
 same ``PseudoDataset`` (resampling to 44.1 kHz, Whisper text tokens, mel,
-duration filter) and ``collate`` are fed from starvc packs instead, so the
+duration filter) and ``collate`` are fed from anonbench packs instead, so the
 batches have exactly upstream's format.
 
 Differences from upstream, both deliberate:
@@ -21,7 +21,7 @@ from typing import Iterator
 import torch
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 
-from starvc.data.packed import PackedCorpus
+from anonbench.data.packed import PackedCorpus
 
 
 class PackSource(IterableDataset):
