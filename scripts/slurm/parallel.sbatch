@@ -9,7 +9,6 @@
 #SBATCH --mem=32G
 #SBATCH --cpus-per-task=4
 set -euo pipefail
-export HF_HOME="${HF_HOME:-/scratch/work/nguyent166/.cache/huggingface}"
 : "${STARVC_DATA:?}"
 # subset:num_shards; array tasks are assigned in this order.
 PLAN=(train_clean_360:8 train_clean_100:2 dev_clean:1)

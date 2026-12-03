@@ -104,19 +104,19 @@ def run_generation(
     if limit is not None:
         items = items[:limit]
     audio = TrialAudio(trials)
-    sr_in, sr = audio.sample_rate, converter.SAMPLE_RATE
+    sr = converter.SAMPLE_RATE
     print(f"{system} / {trials['protocol']}: {len(done)} done, {len(items)} to convert", flush=True)
 
     if items:
         # One untimed conversion first, so CUDA/cuDNN/compile warm-up stays out of gen_seconds.
         it = items[0]
-        converter.convert_items([resample(audio.source(it), sr_in, sr)], [resample(audio.reference(it), sr_in, sr)], [it["id"]])
+        converter.convert_items([audio.source(it, sr)], [audio.reference(it, sr)], [it["id"]])
 
     with open(manifest, "a") as f:
         for b in range(0, len(items), batch_size):
             chunk = items[b : b + batch_size]
-            sources = [resample(audio.source(it), sr_in, sr) for it in chunk]
-            refs = [resample(audio.reference(it), sr_in, sr) for it in chunk]
+            sources = [audio.source(it, sr) for it in chunk]
+            refs = [audio.reference(it, sr) for it in chunk]
             t0 = time.perf_counter()
             outs = converter.convert_items(sources, refs, [it["id"] for it in chunk])
             per_item = (time.perf_counter() - t0) / len(chunk)

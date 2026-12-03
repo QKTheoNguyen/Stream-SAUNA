@@ -10,7 +10,6 @@
 #SBATCH --mem=48G
 #SBATCH --cpus-per-task=4
 set -euo pipefail
-export HF_HOME="${HF_HOME:-/scratch/work/nguyent166/.cache/huggingface}"
 cd "$SLURM_SUBMIT_DIR"
 source scripts/slurm/node_tmp.sh
 echo "host $(hostname) | $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"

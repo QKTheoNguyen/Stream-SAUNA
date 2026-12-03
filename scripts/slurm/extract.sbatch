@@ -9,7 +9,6 @@
 #SBATCH --mem=32G
 #SBATCH --cpus-per-task=4
 set -euo pipefail
-export HF_HOME="${HF_HOME:-/scratch/work/nguyent166/.cache/huggingface}"
 : "${STARVC_DATA:?}"
 CONFIG=${1:-configs/starvc.yaml}
 shift || true

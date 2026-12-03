@@ -1,52 +1,44 @@
 """Shared evaluation trials: which utterance is converted towards which reference.
 
-    python -m starvc.eval.trials --test-pack $STARVC_DATA/packs/test_clean \
-        --pool-pack $STARVC_DATA/packs/train_clean_360 --out eval/trials
+    python -m starvc.eval.trials --out $STARVC_DATA/eval/trials \
+        --vpc-lists $STARVC_DATA/eval/lists/vpc2024 \
+        --dev-pack $STARVC_DATA/packs/ls_dev_clean --test-pack $STARVC_DATA/packs/ls_test_clean \
+        --emo-pack $STARVC_DATA/packs/iemocap --pool-pack $STARVC_DATA/packs/train_clean_360
 
 Writes one JSON file per protocol. Every system (StarVC, baselines) converts
 exactly these items, so all result rows share their inputs.
 
-  vc.json    VC-style: the 200 source/target pairs of the paper evaluation
-             (same selection as before, so older numbers stay comparable);
-             the reference is a test_clean utterance of another speaker.
-  pool.json  Anonymization-style: the same 200 sources, each converted towards
-             one clip of a fixed list of training speakers (VPC practice: test
-             speakers are never targets).
+  vpc.json  Privacy + intelligibility, Voice Privacy Challenge 2024 lists:
+            LibriSpeech dev-clean and test-clean, enrollment and trial
+            utterances (``--vpc-lists``: {dev,test}_{enrolls,trials}.csv with
+            utterance_id, speaker_id; e.g. data/shared of the LID repository).
+            The dev split calibrates LID; EER and LID are reported on test.
+  emo.json  Emotion + intelligibility: IEMOCAP, 4 classes (all sessions).
 
-Both files also hold ``enroll`` items: a few held-out utterances per test
-speaker, converted like the trials, for the lazy-informed ASV attacker. The
-ignorant attacker uses the same enrollment utterances unconverted.
+Every item is converted towards one clip of a fixed list of training speakers
+(VPC practice: evaluation speakers are never targets), drawn per utterance.
 
-Item fields: id, role ("trial" | "enroll"), source (utterance id in the test
-pack), speaker (source speaker), text, reference {pack: "test" | "pool", utt}.
+Item fields: id, role ("trial" | "enroll"), split ("dev" | "test"),
+source {pack, utt}, speaker (source speaker), text, reference {pack, utt},
+and for emo: emotion, vad.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
+
+import numpy as np
 
 from starvc.data.packed import PackedCorpus
 
-PROTOCOLS = ("vc", "pool")
-
-
-def select_pairs(corpus: PackedCorpus, n: int, seed: int, min_s: float, max_s: float) -> list[tuple[int, int]]:
-    """(source, target) row pairs from distinct speakers. Unchanged from the first evaluation."""
-    sr = corpus.sample_rate
-    ok = [i for i, r in enumerate(corpus.rows) if min_s * sr <= r["num_samples"] <= max_s * sr]
-    rng = random.Random(seed)
-    rng.shuffle(ok)
-    sources, pool = ok[:n], ok[n:]
-    pairs = []
-    for s in sources:
-        j = next(k for k, t in enumerate(pool) if corpus.rows[t]["speaker"] != corpus.rows[s]["speaker"])
-        pairs.append((s, pool.pop(j)))
-    return pairs
+PROTOCOLS = ("vpc", "emo")
+SPLITS = ("dev", "test")
 
 
 def select_pool(corpus: PackedCorpus, n_speakers: int, seed: int, min_s: float, max_s: float) -> list[int]:
@@ -63,86 +55,75 @@ def select_pool(corpus: PackedCorpus, n_speakers: int, seed: int, min_s: float, 
     return [rng.choice(by_spk[s]) for s in sorted(rng.sample(speakers, n_speakers))]
 
 
-def select_enroll(
-    corpus: PackedCorpus, exclude: set[int], per_speaker: int, seed: int, min_s: float, max_s: float,
-    required: set[str] = frozenset(),
-) -> list[int]:
-    """``per_speaker`` utterances per test speaker, disjoint from ``exclude``.
-
-    Speakers with too few candidates are left out (they would only add
-    non-target models), unless they are in ``required`` (trial speakers)."""
-    sr = corpus.sample_rate
-    by_spk: dict[str, list[int]] = defaultdict(list)
-    for i, r in enumerate(corpus.rows):
-        if i not in exclude and min_s * sr <= r["num_samples"] <= max_s * sr:
-            by_spk[r["speaker"]].append(i)
-    rng = random.Random(seed)
-    out = []
-    for spk in sorted(by_spk):
-        rows = by_spk[spk]
-        if len(rows) >= per_speaker:
-            out += sorted(rng.sample(rows, per_speaker))
-    enrolled = {corpus.rows[i]["speaker"] for i in out}
-    if required - enrolled:
-        raise ValueError(f"trial speakers without {per_speaker} enrollment candidates: {sorted(required - enrolled)}")
+def read_vpc_lists(lists_dir: str | Path) -> dict[str, dict[str, list[str]]]:
+    """{split: {"enroll": [utt], "trial": [utt]}} from {split}_{enrolls,trials}.csv."""
+    out: dict[str, dict[str, list[str]]] = {}
+    for split in SPLITS:
+        out[split] = {}
+        for role, name in (("enroll", "enrolls"), ("trial", "trials")):
+            with open(Path(lists_dir) / f"{split}_{name}.csv") as f:
+                out[split][role] = [r["utterance_id"] for r in csv.DictReader(f)]
     return out
 
 
-def _item(corpus: PackedCorpus, role: str, src: int, ref_pack: str, ref_utt: str) -> dict[str, Any]:
-    row = corpus.rows[src]
+def _item(corpus: PackedCorpus, row: int, *, pack: str, role: str, split: str, ref: tuple[str, str], **extra: Any) -> dict[str, Any]:
+    r = corpus.rows[row]
     return {
-        "id": f"{row['id']}__{ref_pack}_{ref_utt}",
-        "role": role,
-        "source": row["id"],
-        "speaker": row["speaker"],
-        "text": row["text"],
-        "reference": {"pack": ref_pack, "utt": ref_utt},
+        "id": r["id"], "role": role, "split": split,
+        "source": {"pack": pack, "utt": r["id"]},
+        "speaker": r["speaker"], "text": r["text"],
+        "reference": {"pack": ref[0], "utt": ref[1]},
+        **extra,
     }
 
 
-def build_trials(
-    test: PackedCorpus,
-    pool: PackedCorpus,
-    *,
-    num_pairs: int = 200,
-    pool_speakers: int = 100,
-    enroll_per_speaker: int = 5,
-    seed: int = 0,
-    min_seconds: float = 2.0,
-    max_seconds: float = 15.0,
-) -> dict[str, dict[str, Any]]:
-    pairs = select_pairs(test, num_pairs, seed, min_seconds, max_seconds)
-    used = {s for s, _ in pairs} | {t for _, t in pairs}
-    enroll = select_enroll(test, used, enroll_per_speaker, seed, min_seconds, max_seconds,
-                           required={test.rows[s]["speaker"] for s, _ in pairs})
+def _header(packs: dict[str, PackedCorpus], **kw: Any) -> dict[str, Any]:
+    return {"packs": {k: str(c.root) for k, c in packs.items()}, **kw}
+
+
+def build_vpc(
+    dev: PackedCorpus, test: PackedCorpus, pool: PackedCorpus, lists: dict[str, dict[str, list[str]]],
+    *, pool_speakers: int = 100, seed: int = 0, min_seconds: float = 2.0, max_seconds: float = 15.0,
+) -> dict[str, Any]:
     pool_rows = select_pool(pool, pool_speakers, seed, min_seconds, max_seconds)
     rng = random.Random(seed + 1)
+    items = []
+    for split, corpus in (("dev", dev), ("test", test)):
+        index = {r["id"]: i for i, r in enumerate(corpus.rows)}
+        for role in ("trial", "enroll"):
+            missing = [u for u in lists[split][role] if u not in index]
+            if missing:
+                raise ValueError(f"{split} {role}: {len(missing)} utterances not in {corpus.root} (e.g. {missing[0]})")
+            for u in lists[split][role]:
+                ref = pool.rows[rng.choice(pool_rows)]["id"]
+                items.append(_item(corpus, index[u], pack=split, role=role, split=split, ref=("pool", ref)))
+    return {"protocol": "vpc", **_header({"dev": dev, "test": test, "pool": pool}, seed=seed, pool_speakers=pool_speakers,
+                                          seconds=[min_seconds, max_seconds]), "items": items}
 
-    # VC-style: paper pairs; enrollment goes to a random paper target of another speaker.
-    vc_refs = [t for _, t in pairs]
-    vc = [_item(test, "trial", s, "test", test.rows[t]["id"]) for s, t in pairs]
-    for e in enroll:
-        spk = test.rows[e]["speaker"]
-        t = rng.choice([t for t in vc_refs if test.rows[t]["speaker"] != spk])
-        vc.append(_item(test, "enroll", e, "test", test.rows[t]["id"]))
 
-    # Anonymization-style: every source and enrollment utterance gets a random pool clip.
-    pl = [_item(test, "trial", s, "pool", pool.rows[rng.choice(pool_rows)]["id"]) for s, _ in pairs]
-    pl += [_item(test, "enroll", e, "pool", pool.rows[rng.choice(pool_rows)]["id"]) for e in enroll]
-
-    header = {
-        "packs": {"test": str(test.root), "pool": str(pool.root)},
-        "seed": seed,
-        "num_pairs": num_pairs,
-        "pool_speakers": pool_speakers,
-        "enroll_per_speaker": enroll_per_speaker,
-        "seconds": [min_seconds, max_seconds],
-    }
-    return {"vc": {"protocol": "vc", **header, "items": vc}, "pool": {"protocol": "pool", **header, "items": pl}}
+def build_emo(
+    emo: PackedCorpus, pool: PackedCorpus,
+    *, pool_speakers: int = 100, seed: int = 0, min_seconds: float = 2.0, max_seconds: float = 15.0,
+    sessions: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    pool_rows = select_pool(pool, pool_speakers, seed, min_seconds, max_seconds)
+    rng = random.Random(seed + 2)
+    keep = set(sessions) if sessions else None
+    items = []
+    for i, r in enumerate(emo.rows):
+        if keep is not None and r["session"] not in keep:
+            continue
+        ref = pool.rows[rng.choice(pool_rows)]["id"]
+        items.append(_item(emo, i, pack="emo", role="trial", split="test", ref=("pool", ref), emotion=r["emotion"], vad=r["vad"]))
+    return {"protocol": "emo", **_header({"emo": emo, "pool": pool}, seed=seed, pool_speakers=pool_speakers,
+                                          seconds=[min_seconds, max_seconds], sessions=sorted(keep) if keep else "all"),
+            "items": items}
 
 
 def load_trials(path: str | Path) -> dict[str, Any]:
     trials = json.loads(Path(path).read_text())
+    if trials.get("protocol") not in PROTOCOLS:
+        raise ValueError(f"{path}: protocol {trials.get('protocol')!r} is not one of {PROTOCOLS}; rebuild with starvc.eval.trials")
     ids = [it["id"] for it in trials["items"]]
     if len(ids) != len(set(ids)):
         raise ValueError(f"{path}: duplicate item ids")
@@ -150,7 +131,10 @@ def load_trials(path: str | Path) -> dict[str, Any]:
 
 
 class TrialAudio:
-    """Audio lookup for the items of a trials file (packs opened lazily)."""
+    """Audio lookup for the items of a trials file (packs opened lazily).
+
+    ``source`` / ``reference`` return mono float32 at ``sr`` (resampled from the
+    pack's rate), or at the pack's own rate when ``sr`` is None."""
 
     def __init__(self, trials: dict[str, Any]):
         self.paths = trials["packs"]
@@ -164,19 +148,21 @@ class TrialAudio:
             self._index[name] = {r["id"]: i for i, r in enumerate(corpus.rows)}
         return self._packs[name]
 
-    @property
-    def sample_rate(self) -> int:
-        return self.pack("test").sample_rate
-
-    def audio(self, pack: str, utt: str):
+    def audio(self, pack: str, utt: str, sr: int | None = None) -> np.ndarray:
         corpus = self.pack(pack)
-        return corpus.audio(self._index[pack][utt])
+        wav = corpus.audio(self._index[pack][utt])
+        wav = wav.reshape(-1) if wav.ndim == 1 else wav.mean(1)
+        if sr is not None and sr != corpus.sample_rate:
+            from starvc.eval.protocol import resample
 
-    def source(self, item: dict[str, Any]):
-        return self.audio("test", item["source"])
+            wav = resample(wav, corpus.sample_rate, sr)
+        return np.asarray(wav, dtype=np.float32)
 
-    def reference(self, item: dict[str, Any]):
-        return self.audio(item["reference"]["pack"], item["reference"]["utt"])
+    def source(self, item: dict[str, Any], sr: int | None = None) -> np.ndarray:
+        return self.audio(item["source"]["pack"], item["source"]["utt"], sr)
+
+    def reference(self, item: dict[str, Any], sr: int | None = None) -> np.ndarray:
+        return self.audio(item["reference"]["pack"], item["reference"]["utt"], sr)
 
     def speaker(self, pack: str, utt: str) -> str:
         corpus = self.pack(pack)
@@ -185,34 +171,43 @@ class TrialAudio:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--test-pack", required=True)
-    p.add_argument("--pool-pack", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--num-pairs", type=int, default=200)
+    p.add_argument("--pool-pack", required=True, help="training speakers used as targets")
+    p.add_argument("--vpc-lists", help="directory with {dev,test}_{enrolls,trials}.csv")
+    p.add_argument("--dev-pack", help="LibriSpeech dev-clean pack")
+    p.add_argument("--test-pack", help="LibriSpeech test-clean pack")
+    p.add_argument("--emo-pack", help="IEMOCAP pack")
+    p.add_argument("--emo-sessions", nargs="+", default=None, help="IEMOCAP sessions to keep, e.g. Ses05 (default: all)")
     p.add_argument("--pool-speakers", type=int, default=100)
-    p.add_argument("--enroll-per-speaker", type=int, default=5)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--min-seconds", type=float, default=2.0)
+    p.add_argument("--min-seconds", type=float, default=2.0, help="pool reference clip length")
     p.add_argument("--max-seconds", type=float, default=15.0)
     p.add_argument("--force", action="store_true", help="overwrite existing trial files")
     a = p.parse_args()
 
+    pool = PackedCorpus(a.pool_pack)
+    kw = dict(pool_speakers=a.pool_speakers, seed=a.seed, min_seconds=a.min_seconds, max_seconds=a.max_seconds)
+    trials: dict[str, dict[str, Any]] = {}
+    if a.vpc_lists:
+        if not (a.dev_pack and a.test_pack):
+            raise SystemExit("--vpc-lists needs --dev-pack and --test-pack")
+        trials["vpc"] = build_vpc(PackedCorpus(a.dev_pack), PackedCorpus(a.test_pack), pool, read_vpc_lists(a.vpc_lists), **kw)
+    if a.emo_pack:
+        trials["emo"] = build_emo(PackedCorpus(a.emo_pack), pool, sessions=a.emo_sessions, **kw)
+    if not trials:
+        raise SystemExit("nothing to build: pass --vpc-lists (with --dev-pack/--test-pack) and/or --emo-pack")
+
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    trials = build_trials(
-        PackedCorpus(a.test_pack), PackedCorpus(a.pool_pack),
-        num_pairs=a.num_pairs, pool_speakers=a.pool_speakers, enroll_per_speaker=a.enroll_per_speaker,
-        seed=a.seed, min_seconds=a.min_seconds, max_seconds=a.max_seconds,
-    )
     for name, t in trials.items():
         path = out / f"{name}.json"
         if path.exists() and not a.force:
             raise SystemExit(f"{path} exists; trials are fixed once written (use --force to rebuild)")
         path.write_text(json.dumps(t, indent=1))
-        roles = defaultdict(int)
+        counts: dict[str, int] = defaultdict(int)
         for it in t["items"]:
-            roles[it["role"]] += 1
-        print(f"{path}: {dict(roles)}")
+            counts[f"{it['split']}/{it['role']}"] += 1
+        print(f"{path}: {dict(counts)}")
 
 
 if __name__ == "__main__":

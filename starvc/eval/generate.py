@@ -1,7 +1,7 @@
 """Generation step for StarVC (see starvc.eval.protocol for the output format).
 
     python -m starvc.eval.generate --export <run>/export \
-        --trials eval/trials/pool.json --out eval/starvc-exp007/pool
+        --trials eval/trials/vpc.json --out eval/starvc-exp007/vpc
 
 Use --batch-size 1 for the run whose real-time factor you report: with
 batching, each item's gen_seconds is the batch time divided by the batch size.

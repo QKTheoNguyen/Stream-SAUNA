@@ -10,7 +10,6 @@
 #SBATCH --mem=240G
 #SBATCH --time=5-00:00:00
 set -euo pipefail
-export HF_HOME="${HF_HOME:-/scratch/work/nguyent166/.cache/huggingface}"
 export TOKENIZERS_PARALLELISM=false
 : "${STARVC_DATA:?}"
 STAGE=$1

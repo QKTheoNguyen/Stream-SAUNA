@@ -10,7 +10,6 @@
 #SBATCH --signal=SIGUSR1@120
 #SBATCH --requeue
 set -euo pipefail
-export HF_HOME="${HF_HOME:-/scratch/work/nguyent166/.cache/huggingface}"
 : "${STARVC_DATA:?}"
 CONFIG=$1; shift
 cd "$SLURM_SUBMIT_DIR"

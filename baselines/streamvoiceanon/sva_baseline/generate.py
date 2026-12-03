@@ -2,13 +2,13 @@
 
 Run in the SVA venv (setup_env.sh), on a GPU node:
 
-    python -m sva_baseline.generate --trials eval/trials/pool.json \
-        --out eval/sva-pretrained/pool                               # pinned upstream weights
-    python -m sva_baseline.generate --trials eval/trials/pool.json --out eval/sva-librittsr/pool \
+    python -m sva_baseline.generate --trials eval/trials/vpc.json \
+        --out eval/sva-pretrained/vpc                               # pinned upstream weights
+    python -m sva_baseline.generate --trials eval/trials/vpc.json --out eval/sva-librittsr/vpc \
         --system sva-librittsr --checkpoint <run>/export/arvc.safetensors \
         --content-encoder <asr run>/export/content_encoder.safetensors
 
-Sources and references come from the packs (24 kHz) and are resampled to
+Sources and references come from the packs (16 or 24 kHz) and are resampled to
 44.1 kHz. Each item is converted alone in simulated streaming, so gen_seconds
 is a per-utterance wall-clock time (pass --compile for the run whose RTF you
 report; it compiles the AR decoder once, taking a few minutes).

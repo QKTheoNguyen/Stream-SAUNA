@@ -46,14 +46,14 @@ Then, on a GPU node:
 ```bash
 source local.env
 SVA=baselines/streamvoiceanon/.venv/bin/python
-for p in vc pool; do
+for p in vpc emo; do
   $SVA -m sva_baseline.generate --trials $STARVC_DATA/eval/trials/$p.json \
       --out $STARVC_DATA/eval/sva-pretrained/$p --compile
 done
 # Score in the starvc venv, together with the other systems:
-.venv/bin/python -m starvc.eval.score --trials $STARVC_DATA/eval/trials/pool.json \
-    --runs $STARVC_DATA/eval/starvc-exp007/pool $STARVC_DATA/eval/sva-pretrained/pool \
-    --table $STARVC_DATA/eval/pool.md
+.venv/bin/python -m starvc.eval.score --trials $STARVC_DATA/eval/trials/vpc.json \
+    --runs $STARVC_DATA/eval/starvc-exp007/vpc $STARVC_DATA/eval/sva-pretrained/vpc \
+    --table $STARVC_DATA/eval/vpc.md
 ```
 
 Notes on the generator:
